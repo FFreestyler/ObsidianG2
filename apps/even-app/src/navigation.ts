@@ -1,7 +1,7 @@
 import type { PageSummary, Progress } from '../../../packages/shared/api.ts';
 import { fitLabel, paginateReader } from './reader.ts';
 import {
-  duplicateTitles, folderOf, noteText, progressLabel, resolvePage, shortcutLabels, visiblePages,
+  duplicateTitles, folderOf, noteText, progressLabel, visiblePages,
   type Note, type Preferences, type Source,
 } from './model.ts';
 import { VaultRequestError } from './vault-client.ts';
@@ -13,7 +13,7 @@ export interface Item {
 }
 
 export interface Screen {
-  mode: 'home' | 'list' | 'tasks' | 'reader' | 'voice' | 'status';
+  mode: 'list' | 'tasks' | 'reader' | 'status';
   title: string;
   meta?: string;
   hint: string;
@@ -22,12 +22,12 @@ export interface Screen {
   items?: Item[];
   selected?: number;
   position?: { index: number; total: number };
-  canBack?: boolean;
   canFavorite?: boolean;
+  canDictate?: boolean;
 }
 
 export type DisplayInput = { type: 'select' | 'favorite'; index?: number } |
-  { type: 'back' | 'previous' | 'next' };
+  { type: 'back' | 'previous' | 'next' | 'dictate' };
 export interface Display {
   show(screen: Screen): void;
   close(): void;
@@ -43,11 +43,10 @@ export function messageOf(error: unknown) {
 }
 
 const rowsPerScreen = 4;
-const shortcuts = ['today', 'week'] as const;
 
 interface NavigationHooks {
+  compose?: (note: Note, asTask: boolean) => boolean;
   changed?: () => void;
-  compose?: () => void;
   writing?: (active: boolean) => void;
 }
 
@@ -55,31 +54,28 @@ export class Navigation {
   private screen = setupScreen();
   private pages: PageSummary[] = [];
   private duplicates = new Set<string>();
-  private homeIndex = 0;
   private listIndex = 0;
   private taskIndex = 0;
   private writing = false;
-  private inList = false;
   private progress = new Map<string, Progress>();
   private pending = new Map<string, AbortController>();
   private request?: AbortController;
   private parts: string[] = [];
   private current?: Note;
+  private beforeDraft?: Screen;
   private offline = false;
   private display: Display;
   private source: Source;
-  private demo: boolean;
   private settings: Preferences;
   private error: (error: unknown) => void;
   private saveFavorite: (id: string) => void;
   private hooks: NavigationHooks;
 
-  constructor(display: Display, source: Source, demo: boolean, settings: Preferences,
+  constructor(display: Display, source: Source, settings: Preferences,
     error: (error: unknown) => void, saveFavorite: (id: string) => void,
     hooks: NavigationHooks = {}) {
     this.display = display;
     this.source = source;
-    this.demo = demo;
     this.settings = settings;
     this.error = error;
     this.saveFavorite = saveFavorite;
@@ -94,13 +90,11 @@ export class Navigation {
     if (!keepSelection) {
       this.cancel();
       this.progress.clear();
-      this.inList = false;
       this.offline = false;
-      this.homeIndex = 0;
       this.listIndex = 0;
     } else {
       this.listIndex = Math.max(0, this.pages.findIndex((page) => page.id === selected));
-      if (!this.screen.items || this.screen.mode === 'tasks') return;
+      if (this.screen.mode !== 'list') return;
     }
     this.menu();
   }
@@ -111,6 +105,7 @@ export class Navigation {
     this.writing = false;
     for (const controller of this.pending.values()) controller.abort();
     this.pending.clear();
+    this.beforeDraft = undefined;
     this.current = undefined;
     this.parts = [];
   }
@@ -120,43 +115,27 @@ export class Navigation {
     this.display.show(screen);
   }
 
-  private shortcut(index: number) {
-    return resolvePage(shortcuts[index], this.pages, this.settings);
-  }
-
   private menu() {
-    if (this.inList) {
-      if (!this.pages.length) {
-        this.show({ mode: 'status', title: 'Мои страницы', body: 'В доступных папках нет заметок.',
-          canBack: true, hint: 'Двойное — назад' });
-        return;
-      }
-      const offset = this.listOffset();
-      const slice = this.pages.slice(offset, offset + rowsPerScreen);
-      const items = slice.map((page) => {
-        const duplicate = this.duplicates.has(page.title);
-        return {
-          label: duplicate ? fitLabel(page.title, 180) + ' · ' + fitLabel(folderOf(page), 154) : fitLabel(page.title, 371),
-          detail: progressLabel(this.progress.get(page.id)), favorite: this.settings.favorites.includes(page.id),
-        };
-      });
-      this.show({ mode: 'list', title: 'Мои страницы', items, selected: this.listIndex - offset, canBack: true,
-        meta: `${this.listIndex + 1} / ${this.pages.length}`, position: { index: this.listIndex, total: this.pages.length },
-        canFavorite: true, hint: 'Нажатие — открыть · Двойное — назад' });
-      this.loadProgress(slice);
+    if (!this.pages.length) {
+      this.show({ mode: 'list', title: 'Мои страницы', body: this.settings.folders.length
+        ? 'В доступных папках нет заметок.' : 'Выберите папки на телефоне и сохраните настройки.',
+        hint: 'Двойное — выход' });
       return;
     }
-
-    const shortcutsPages = shortcuts.map((_, index) => this.shortcut(index));
-    const items: Item[] = shortcuts.map((name, index) => ({
-      label: shortcutLabels[name],
-      detail: shortcutsPages[index] ? progressLabel(this.progress.get(shortcutsPages[index].id)) : '—',
-    }));
-    items.push({ label: 'Мои страницы', detail: '›' }, { label: '+ Голосовая заметка' });
-    this.show({ mode: 'home', title: 'Obsidian', selected: this.homeIndex, items,
-      meta: this.offline ? 'Нет связи' : this.demo ? 'Демо' : 'Подключено',
-      hint: 'Свайп — выбор · Нажатие — открыть' });
-    this.loadProgress(shortcutsPages.filter((page) => page !== undefined));
+    const offset = this.listOffset();
+    const slice = this.pages.slice(offset, offset + rowsPerScreen);
+    const items = slice.map((page) => {
+      const duplicate = this.duplicates.has(page.title);
+      return {
+        label: duplicate ? fitLabel(page.title, 180) + ' · ' + fitLabel(folderOf(page), 154) : fitLabel(page.title, 371),
+        detail: progressLabel(this.progress.get(page.id)), favorite: this.settings.favorites.includes(page.id),
+      };
+    });
+    this.show({ mode: 'list', title: 'Мои страницы', items, selected: this.listIndex - offset,
+      meta: this.offline ? 'Нет связи' : `${this.listIndex + 1} / ${this.pages.length}`,
+      position: { index: this.listIndex, total: this.pages.length },
+      canFavorite: true, hint: 'Нажатие — открыть · Двойное — выход' });
+    this.loadProgress(slice);
   }
 
   private loadProgress(visible: PageSummary[]) {
@@ -174,7 +153,7 @@ export class Navigation {
       void this.source.page(id, request.signal).then((note) => {
         if (request.signal.aborted) return;
         this.progress.set(id, note.progress);
-        if (this.screen.items) this.menu();
+        if (this.screen.mode === 'list') this.menu();
       }).catch((error) => {
         if (request.signal.aborted) return;
         if (error instanceof VaultRequestError && error.status === 404) {
@@ -183,7 +162,7 @@ export class Navigation {
           return;
         }
         this.offline = true;
-        if (this.screen.mode === 'home') this.menu();
+        if (this.screen.mode === 'list') this.menu();
         this.error(error);
       }).finally(() => {
         if (this.pending.get(id) === request) this.pending.delete(id);
@@ -206,7 +185,8 @@ export class Navigation {
     }));
     if (items.length < rowsPerScreen) items.push({ label: 'Читать заметку', detail: '›' });
     this.show({ mode: 'tasks', title: fitLabel(note.title, 370), meta: progressLabel(note.progress),
-      items, selected: this.taskIndex - offset, canFavorite: true, canBack: true,
+      items, selected: this.taskIndex - offset, canFavorite: true,
+      canDictate: Boolean(this.hooks.compose) && !this.writing,
       position: { index: this.taskIndex, total: note.tasks.length + 1 },
       hint: this.writing ? 'Сохранение в GitHub…' : this.taskIndex === note.tasks.length
         ? 'Нажатие — открыть · Двойное — назад' : 'Нажатие — отметить · Двойное — назад' });
@@ -237,7 +217,7 @@ export class Navigation {
       this.hooks.writing?.(false);
       this.progress.delete(note.id);
       this.show({ mode: 'status', title: 'Проверьте задачу', body: messageOf(error),
-        hint: 'Двойное — назад', canBack: true });
+        hint: 'Двойное — назад' });
       this.error(error);
     }
   }
@@ -255,18 +235,14 @@ export class Navigation {
     this.show({ mode: 'reader', title: fitLabel(this.current.title, 375),
       body: text, meta: `${index + 1} / ${this.parts.length}`,
       lead: lead.length <= 38 && !lead.includes('\n') ? lead : undefined,
-      position: { index, total: this.parts.length }, canBack: true, canFavorite: true,
+      position: { index, total: this.parts.length }, canFavorite: true,
+      canDictate: Boolean(this.hooks.compose),
       hint: this.parts.length > 1 ? '▲ ▼ Листать' : '' });
   }
 
-  private async open(page?: PageSummary) {
+  private async open(page: PageSummary) {
     this.cancel();
-    const title = page ? fitLabel(page.title, 500) : shortcutLabels[shortcuts[this.homeIndex]];
-    const status: Screen = { mode: 'status', title, canBack: true, hint: 'Двойное — назад' };
-    if (!page) {
-      this.show({ ...status, body: 'Страница не найдена. Выберите её в настройках быстрого доступа на телефоне.' });
-      return;
-    }
+    const status: Screen = { mode: 'status', title: fitLabel(page.title, 500), hint: 'Двойное — назад' };
     this.show({ ...status, body: 'Загрузка…' });
     const request = new AbortController();
     this.request = request;
@@ -287,13 +263,56 @@ export class Navigation {
     }
   }
 
+  accessChanged() {
+    const resume = this.beforeDraft && this.source.append;
+    this.finishDraft();
+    const note = this.current;
+    if (!note || (this.screen.mode !== 'tasks' && this.screen.mode !== 'reader')) return;
+    if (note.tasks.length && this.source.setTask) this.tasks(note);
+    else if (this.screen.mode === 'tasks') this.reader(0);
+    if (resume) this.handle({ type: 'dictate' });
+  }
+
+  finishDraft(result?: Note) {
+    const previous = this.beforeDraft;
+    if (!previous) return;
+    this.beforeDraft = undefined;
+    if (!result || result.id !== this.current?.id) return this.show(previous);
+
+    const newTask = result.tasks.length > this.current.tasks.length;
+    this.progress.set(result.id, result.progress);
+    this.setCurrent(result);
+    if (newTask && this.source.setTask) {
+      this.taskIndex = result.tasks.length - 1;
+      this.tasks(result);
+    } else {
+      this.reader(this.parts.length - 1);
+    }
+    this.hooks.changed?.();
+  }
+
   handle(input: DisplayInput): void {
     if (this.writing) return;
     const { mode, position } = this.screen;
+    if (this.beforeDraft) {
+      if (input.type === 'back') this.finishDraft();
+      return;
+    }
+    if (input.type === 'dictate') {
+      if (!this.screen.canDictate || !this.current || !this.hooks.compose) return;
+      const editable = Boolean(this.source.append);
+      if (editable && !this.hooks.compose(this.current, mode === 'tasks')) return;
+      this.beforeDraft = this.screen;
+      this.show({ mode: 'status', title: fitLabel(this.current.title, 495),
+        body: editable
+          ? 'Надиктуйте текст на телефоне. Проверьте его и подтвердите добавление в конец страницы.'
+          : 'На телефоне откройте «•••» и разрешите запись на этот сеанс.',
+        hint: editable ? 'Голосовой ввод · iPhone' : 'Только чтение · Двойное — назад' });
+      return;
+    }
     if (input.type === 'back') {
-      if (mode === 'home') return this.display.close();
+      if (mode === 'list') return this.display.close();
       if (mode === 'reader' && this.source.setTask && this.current?.tasks.length) return this.tasks(this.current);
-      if (mode === 'list' || (!this.pages.length && this.inList)) this.inList = false;
       this.cancel();
       this.menu();
       return;
@@ -306,9 +325,8 @@ export class Navigation {
       } else if (mode === 'tasks' && this.current) {
         this.taskIndex = Math.max(0, Math.min(this.current.tasks.length, this.taskIndex + step));
         this.tasks(this.current);
-      } else if (this.screen.items) {
-        if (mode === 'home') this.homeIndex = Math.max(0, Math.min(3, this.homeIndex + step));
-        else this.listIndex = Math.max(0, Math.min(this.pages.length - 1, this.listIndex + step));
+      } else if (mode === 'list') {
+        this.listIndex = Math.max(0, Math.min(this.pages.length - 1, this.listIndex + step));
         this.menu();
       }
       return;
@@ -321,7 +339,6 @@ export class Navigation {
     }
     if (input.type !== 'select') return;
     if (mode === 'reader') return this.handle({ type: 'next' });
-    if (mode === 'voice') return this.handle({ type: 'back' });
     if (!this.screen.items) return;
     const index = input.index ?? this.screen.selected ?? 0;
     if (!this.screen.items[index]) return;
@@ -329,38 +346,7 @@ export class Navigation {
       void this.selectTask(this.taskOffset() + index);
       return;
     }
-    if (mode === 'list') {
-      this.listIndex = this.listOffset() + index;
-      void this.open(this.pages[this.listIndex]);
-      return;
-    }
-    this.homeIndex = index;
-    if (index < 2) {
-      void this.open(this.shortcut(index));
-    } else if (index === 2) {
-      this.inList = true;
-      this.menu();
-    } else {
-      this.cancel();
-      if (this.hooks.compose) {
-        if (!this.source.createNote) {
-          this.show({ mode: 'status', title: 'Только чтение', canBack: true, hint: 'Двойное — назад',
-            body: 'Для новых заметок разрешите запись при подключении GitHub на телефоне.' });
-          return;
-        }
-        if (!this.settings.folders.includes(this.settings.destination)) {
-          this.show({ mode: 'status', title: 'Новая заметка', canBack: true, hint: 'Двойное — назад',
-            body: 'Выберите папку для заметок на телефоне и сохраните настройки.' });
-          return;
-        }
-        this.show({ mode: 'status', title: 'Новая заметка', canBack: true, hint: 'Двойное — назад',
-          body: 'На телефоне выберите микрофон клавиатуры. Проверьте текст перед сохранением.' });
-        this.hooks.compose();
-        return;
-      }
-      this.show({ mode: 'voice', title: 'Запись заметки', meta: 'Пример · 00:12',
-        body: '«Нужно добавить синхронизацию заметок и проверить работу офлайн…»',
-        hint: 'Нажатие — закрыть пример', canBack: true });
-    }
+    this.listIndex = this.listOffset() + index;
+    void this.open(this.pages[this.listIndex]);
   }
 }

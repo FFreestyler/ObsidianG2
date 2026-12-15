@@ -3,8 +3,6 @@ import { duplicateTitles, folderLabel, folderNames, folderOf, visiblePages, type
 
 const folders = document.querySelector<HTMLElement>('#folders')!;
 const select = (name: string) => document.querySelector<HTMLSelectElement>('#' + name)!;
-const today = select('today');
-const week = select('week');
 const widget = select('widget');
 const language = select('language');
 const interval = select('interval');
@@ -22,7 +20,7 @@ function selectedFolders() {
 
 export function readPreferences(current: Preferences): Preferences {
   return {
-    folders: selectedFolders(), favorites: current.favorites, today: today.value, week: week.value,
+    folders: selectedFolders(), favorites: current.favorites,
     widget: widget.value, interval: Number(interval.value), language: language.value, destination: destination.value,
   };
 }
@@ -33,9 +31,7 @@ export function renderChoices(pages: PageSummary[], settings: Preferences) {
   const items = enabled.map<[string, string]>((page) => [
     duplicates.has(page.title) ? page.title + ' · ' + folderOf(page) : page.title, page.id,
   ]);
-  choices(today, [['По дате', ''], ...items], settings.today);
-  choices(week, [['Plans/Неделя', ''], ...items], settings.week);
-  choices(widget, [['Сегодня', 'today'], ['На неделю', 'week'], ...items], settings.widget);
+  choices(widget, [['Первая страница', ''], ...items], settings.widget);
   const available = settings.folders;
   const target = available.includes(settings.destination) ? settings.destination : available[0] ?? '';
   choices(destination, available.map((name) => [folderLabel(name), name]), target);

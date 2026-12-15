@@ -1,5 +1,7 @@
 import {
   CreateStartUpPageContainer,
+  MenuContainerProperty,
+  MenuItemProperty,
   OsEventTypeList,
   RebuildPageContainer,
   StartUpPageCreateResult,
@@ -13,6 +15,7 @@ import { fitLabel } from './reader.ts';
 
 const width = 528;
 const bodyID = 3;
+const dictateID = 1;
 
 function align(left: string, right: string, available: number) {
   const label = fitLabel(left, available - getTextWidth(right) - 12);
@@ -29,9 +32,7 @@ function layout(screen: Screen) {
   const hint = screen.mode === 'reader' ? align(screen.hint, 'Двойное — назад', 513) : screen.hint;
   const footer = text(2, 'hint', 246, 30, hint);
   footer.textColor = 2;
-  const title = screen.mode === 'home' ? '◇ ' + screen.title : screen.title;
-  const meta = screen.mode === 'home' ? '● ' + screen.meta : screen.meta ?? '';
-  const textObject = [text(1, 'title', 14, 30, align(title, meta, 514)), footer];
+  const textObject = [text(1, 'title', 14, 30, align(screen.title, screen.meta ?? '', 514)), footer];
   for (const [id, y] of [[7, 47], [8, 237]]) {
     const rule = text(id, 'line' + id, y, 2, '');
     rule.borderWidth = 1;
@@ -42,8 +43,7 @@ function layout(screen: Screen) {
     // Text rows let the app keep the selected index, right column and scroll position in sync.
     screen.items.forEach((item, index) => {
       const selected = index === screen.selected;
-      const marker = screen.mode === 'tasks' ? '' :
-        item.favorite === undefined ? (selected ? '› ' : '   ') : (item.favorite ? '★ ' : '□ ');
+      const marker = screen.mode === 'tasks' ? '' : item.favorite ? '★ ' : '□ ';
       const row = text(bodyID + index, 'row' + index, 54 + index * 45, 43,
         align(marker + item.label, item.detail ?? '', 494), index === 0 ? 1 : 0);
       row.borderWidth = selected ? 1 : 0;
@@ -53,10 +53,12 @@ function layout(screen: Screen) {
       textObject.push(row);
     });
   } else {
-    const body = screen.mode === 'voice' ? '              ▁▂▃▂▅▆▃▆█▅▇▄▃▅▂▃▁\n\n' + screen.body : screen.body;
-    textObject.push(text(bodyID, 'body', 56, 179, body ?? '', 1));
+    textObject.push(text(bodyID, 'body', 56, 179, screen.body ?? '', 1));
   }
-  return { containerTotalNum: textObject.length, textObject };
+  const menuObject = screen.canDictate ? new MenuContainerProperty({
+    menuItems: [new MenuItemProperty({ itemName: 'Голосовой ввод', itemID: dictateID })],
+  }) : undefined;
+  return { containerTotalNum: textObject.length, textObject, menuObject };
 }
 
 export async function connectEven(): Promise<EvenAppBridge | null> {
@@ -108,6 +110,11 @@ export async function evenDisplay(bridge: EvenAppBridge, initial: Screen,
     const system = event.sysEvent?.eventType;
     if (system === OsEventTypeList.SYSTEM_EXIT_EVENT || system === OsEventTypeList.ABNORMAL_EXIT_EVENT) {
       dispose();
+    } else if (event.menuItemClickEvent?.itemID === dictateID) {
+      clearTimeout(tap);
+      if (visible === latest && visible.canDictate) input({ type: 'dictate' });
+    } else if (system === OsEventTypeList.FOREGROUND_ENTER_EVENT) {
+      clearTimeout(tap);
     } else if (system === OsEventTypeList.DOUBLE_CLICK_EVENT) {
       clearTimeout(tap);
       input({ type: 'back' });
@@ -141,7 +148,11 @@ export async function evenDisplay(bridge: EvenAppBridge, initial: Screen,
         else failure();
       }).catch(failure);
     },
-    close() { void bridge.shutDownPageContainer(1).then((ok) => { if (!ok) failure(); }).catch(failure); },
+    close() {
+      // Mode 1 hands confirmation to the OS. Stay keeps this page and its event subscription.
+      clearTimeout(tap);
+      void bridge.shutDownPageContainer(1).then((ok) => { if (!ok) failure(); }).catch(failure);
+    },
     dispose,
   };
 }

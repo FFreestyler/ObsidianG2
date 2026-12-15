@@ -2,13 +2,13 @@
   "package_id": "com.obsidiang2.vault",
   "edition": "202601",
   "name": "Obsidian G2",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
   "permissions": [
     {
       "name": "network",
-      "desc": "Reads Markdown from Vault Bridge or GitHub. Optional GitHub writes for tasks and new notes.",
+      "desc": "Reads Markdown from Vault Bridge or GitHub. Optional GitHub writes for tasks, appending text and new notes.",
       "whitelist": ["https://vault.example.com", "https://api.github.com"]
     }
   ],

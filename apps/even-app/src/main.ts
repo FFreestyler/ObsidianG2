@@ -7,7 +7,7 @@ import {
   type GitHubTarget, type SavedGitHub,
 } from './github-login.ts';
 import { githubTokenKind } from './github-token.ts';
-import { counted, parsePreferences, visiblePages, type Preferences, type Source } from './model.ts';
+import { counted, parsePreferences, visiblePages, type Note, type Preferences, type Source } from './model.ts';
 import { Navigation, messageOf, setupScreen, type DisplayInput } from './navigation.ts';
 import { readPreferences, renderChoices, renderPreferences } from './settings.ts';
 import { bridgeUrl, vaultClient, VaultRequestError } from './vault-client.ts';
@@ -144,14 +144,20 @@ async function start() {
   let saving = Promise.resolve();
   const dispatch = (event: DisplayInput) => {
     if (active) {
-      if (editor.visible && event.type !== 'back') return;
+      if (editor.visible) {
+        if (event.type === 'back') editor.back();
+        return;
+      }
       active.navigation.handle(event);
     }
     else if (event.type === 'back') display.close();
   };
   const display = bridge
     ? await evenDisplay(bridge, setupScreen(), dispatch, () => showStatus('Не удалось обновить дисплей.', true))
-    : browserDisplay(dispatch);
+    : browserDisplay(dispatch, () => {
+      reset();
+      showStatus('Просмотр завершён.');
+    });
   const dashboard = bridge ? undefined : widgetPreview(reportFailure);
   const editor = noteEditor((page) => {
     if (!active) return;
@@ -160,22 +166,37 @@ async function start() {
     renderPreferences(active.pages, active.settings);
     redraw(active);
     refresh.disabled = save.disabled = preferences.hidden = false;
+    sessionWrite.disabled = false;
     showStatus('Заметка сохранена в GitHub.');
-  }, () => {
-    refresh.disabled = save.disabled = preferences.hidden = false;
-    if (active) redraw(active);
+  }, (updated) => {
+    refresh.disabled = save.disabled = sessionWrite.disabled = preferences.hidden = false;
+    active?.navigation.finishDraft(updated);
+    if (updated) showStatus(active?.demo ? 'Добавлено в демо до перезагрузки.' : 'Страница обновлена в GitHub.');
   });
   main.classList.toggle('browser', !bridge);
+
+  function beginDraft() {
+    showStatus('');
+    refresh.disabled = save.disabled = sessionWrite.disabled = preferences.hidden = true;
+    toggle('actions', 'options', false);
+  }
+
+  function quickInput(note: Note, asTask: boolean) {
+    if (!active?.source.append || editor.visible || refresh.disabled || save.disabled) return false;
+    const page = active.pages.find((entry) => entry.id === note.id);
+    if (!page) return false;
+    beginDraft();
+    editor.append(active.source.append, note, page.relativePath, asTask, active.github?.branch);
+    return true;
+  }
 
   function compose() {
     if (!active?.github || !active.source.createNote || !active.settings.folders.includes(active.settings.destination)) {
       showStatus('Выберите папку для заметок и сохраните настройки.', true);
       return;
     }
-    if (refresh.disabled && !editor.visible) return;
-    showStatus('');
-    refresh.disabled = save.disabled = preferences.hidden = true;
-    toggle('actions', 'options', false);
+    if (refresh.disabled || save.disabled || editor.visible) return;
+    beginDraft();
     editor.open(active.source.createNote, active.settings.destination, active.github.branch);
   }
 
@@ -268,7 +289,6 @@ async function start() {
     element('previews').hidden = !connected || Boolean(bridge);
     main.classList.toggle('previewing', connected && !bridge);
     toggle('actions', 'options', false);
-    toggle('quick', 'shortcuts', false);
     feedback.textContent = '';
     save.disabled = false;
   }
@@ -283,7 +303,7 @@ async function start() {
     remember.checked = false;
     writable.checked = false;
     showPermission();
-    for (const id of ['folders', 'today', 'week', 'widget', 'destination', 'count', 'host', 'preview']) {
+    for (const id of ['folders', 'widget', 'destination', 'count', 'host', 'preview']) {
       element(id).replaceChildren();
     }
     showConnection(false);
@@ -330,6 +350,7 @@ async function start() {
       session.settings = settings;
       if (favoriteOnly) {
         session.navigation.update(session.pages, settings, true);
+        if (!settings.widget) dashboard?.show(session.source, visiblePages(session.pages, settings), settings);
         feedback.textContent = 'Избранное обновлено';
       } else {
         redraw(session);
@@ -381,8 +402,8 @@ async function start() {
         .catch(() => 'Не удалось сохранить последнее подключение.') : '';
       if (signal.aborted) return;
       active?.navigation.cancel();
-      const navigation = new Navigation(display, source, useDemo, settings, reportFailure, favorite, {
-        compose: github ? compose : undefined,
+      const navigation = new Navigation(display, source, settings, reportFailure, favorite, {
+        compose: github || useDemo ? quickInput : undefined,
         writing(value) {
           if (active?.source !== source) return;
           refresh.disabled = save.disabled = newNote.disabled = sessionWrite.disabled = value;
@@ -434,17 +455,14 @@ async function start() {
   bridgeButton.onclick = () => { if (endpoint.disabled) chooseProvider(false); };
   demo.onclick = () => { void load(true); };
   element('options').onclick = () => toggle('actions', 'options', element('actions').hidden);
-  element('shortcuts').onclick = () => {
-    toggle('quick', 'shortcuts', element('quick').hidden);
-    toggle('actions', 'options', false);
-  };
   refresh.onclick = () => { if (active) void load(active.demo); };
   sessionWrite.onclick = () => {
     if (!active?.setWriting || editor.visible || save.disabled) return;
     active.setWriting(!active.source.setTask);
     showGitHubAccess(active);
     toggle('actions', 'options', false);
-    redraw(active);
+    newNote.hidden = !active.source.createNote;
+    active.navigation.accessChanged();
     showStatus(active.source.setTask ? 'Запись включена до перезагрузки. Изменения создают коммиты.' : 'Только чтение.');
   };
   forgetToken.onclick = forgetLogin.onclick = () => {

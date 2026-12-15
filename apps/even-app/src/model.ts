@@ -4,18 +4,27 @@ export type Note = Pick<VaultPage, 'id' | 'title' | 'updatedAt' | 'progress' | '
   revision?: string;
   tasks: Pick<VaultPage['tasks'][number], 'checked' | 'text'>[];
 };
+export type EntryKind = 'text' | 'task';
+
+export function appendMarkdown(markdown: string, text: string, kind: EntryKind) {
+  const end = markdown.includes('\r\n') ? '\r\n' : '\n';
+  const content = kind === 'task' ? '- [ ] ' + text.trim().replace(/\s+/gu, ' ')
+    : text.trim().replace(/\r?\n/gu, end);
+  const gap = !markdown || markdown === '\uFEFF' || markdown.endsWith(end + end) ? ''
+    : markdown.endsWith(end) ? end : end + end;
+  return markdown + gap + content + end;
+}
+
 export interface Source {
   pages(signal: AbortSignal): Promise<PageSummary[]>;
   page(id: string, signal: AbortSignal): Promise<Note>;
+  append?(note: Note, text: string, kind: EntryKind, signal: AbortSignal): Promise<Note>;
   setTask?(note: Note, index: number, checked: boolean, signal: AbortSignal): Promise<Note>;
   createNote?(folder: string, text: string, key: string, signal: AbortSignal): Promise<PageSummary>;
 }
-export type Shortcut = 'today' | 'week';
 
 export interface Preferences {
   folders: string[];
-  today: string;
-  week: string;
   widget: string;
   interval: number;
   language: string;
@@ -37,19 +46,21 @@ export function folderNames(pages: PageSummary[]) {
 export function parsePreferences(raw: string, pages: PageSummary[], demo: boolean, optInFolders = false): Preferences {
   const available = folderNames(pages);
   const defaults: Preferences = {
-    folders: optInFolders ? [] : available, today: '', week: '', widget: 'today', interval: 1,
+    folders: optInFolders ? [] : available, widget: '', interval: 1,
     language: 'ru', destination: available.includes('Inbox') ? 'Inbox' : available[0] ?? '',
     favorites: demo ? ['december', 'work'] : [],
   };
   if (!raw) return defaults;
   try {
-    const saved: Preferences = JSON.parse(raw);
+    const saved: Preferences & { today?: string; week?: string } = JSON.parse(raw);
     if (!Array.isArray(saved.folders) || !Array.isArray(saved.favorites) ||
-      ![saved.today, saved.week, saved.widget, saved.language, saved.destination].every(
+      ![saved.widget, saved.language, saved.destination].every(
         (value) => typeof value === 'string')) return defaults;
+    // Migrate explicit widget overrides from the former quick links.
+    const widget = saved.widget === 'today' || saved.widget === 'week' ? saved[saved.widget] : saved.widget;
     return {
       folders: available.filter((folder) => saved.folders.includes(folder)),
-      today: saved.today, week: saved.week, widget: saved.widget,
+      widget: typeof widget === 'string' ? widget : '',
       interval: [1, 5, 15].includes(saved.interval) ? saved.interval : defaults.interval,
       language: saved.language === 'en' ? 'en' : 'ru',
       destination: available.includes(saved.destination) ? saved.destination : defaults.destination,
@@ -72,17 +83,8 @@ export function localDate(date: Date) {
   return [date.getFullYear(), twoDigits(date.getMonth() + 1), twoDigits(date.getDate())].join('-');
 }
 
-export function resolvePage(source: string, pages: PageSummary[], settings: Preferences, date = new Date()) {
-  if (source !== 'today' && source !== 'week') return pages.find((page) => page.id === source);
-  const override = settings[source];
-  if (override) return pages.find((page) => page.id === override);
-  const path = source === 'today' ? `Daily Notes/${localDate(date)}.md` : 'Plans/Неделя.md';
-  return pages.find((page) => page.relativePath === path);
-}
-
-export const shortcutLabels = { today: 'Сегодня', week: 'На неделю' };
-export function widgetTitle(source: string, page: PageSummary) {
-  return source === 'today' || source === 'week' ? shortcutLabels[source] : page.title;
+export function widgetPage(pages: PageSummary[], settings: Preferences) {
+  return settings.widget ? pages.find((page) => page.id === settings.widget) : pages[0];
 }
 
 export function progressLabel(progress?: Progress) {

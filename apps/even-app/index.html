@@ -54,7 +54,6 @@
             </div>
             <div id="actions" hidden>
               <button id="refresh">Обновить список</button>
-              <button id="shortcuts" aria-expanded="false" aria-controls="quick">Быстрый доступ</button>
               <button id="session-write" hidden>Разрешить запись на этот сеанс</button>
               <button id="forget-login" hidden>Отключить автовход</button>
               <button id="disconnect">Отключить</button>
@@ -63,21 +62,22 @@
         </section>
 
         <form id="draft" hidden>
-          <label for="draft-text">Новая заметка</label>
+          <label id="draft-title" for="draft-text">Новая заметка</label>
+          <p class="muted" id="draft-folder"></p>
           <p class="muted" id="draft-help">Надиктуй текст через микрофон клавиатуры iPhone или набери его вручную.</p>
           <textarea id="draft-text" maxlength="16000" rows="5" required aria-describedby="draft-help"></textarea>
-          <p class="muted" id="draft-folder"></p>
+          <label class="setting" id="draft-format" hidden>Добавить как
+            <span><select id="draft-kind">
+              <option value="text">Текст</option>
+              <option value="task">Задачу</option>
+            </select></span>
+          </label>
           <p role="status" id="draft-result" data-error="true"></p>
           <button type="submit" class="primary" id="publish">Сохранить в GitHub</button>
           <button type="button" id="cancel-draft">Отмена</button>
         </form>
 
         <form id="preferences" hidden>
-          <section id="quick" hidden>
-            <h2>Быстрый доступ</h2>
-            <label class="setting">Сегодня <span><select id="today"></select></span></label>
-            <label class="setting">На неделю <span><select id="week"></select></span></label>
-          </section>
           <section class="folders">
             <h2>Доступные папки</h2>
             <p class="muted" id="folder-hint" hidden>Выбери папки для очков и сохрани настройки.</p>
@@ -112,8 +112,16 @@
 
       <aside id="previews" hidden aria-label="Предпросмотр на ПК">
         <section class="preview-panel">
-          <header><h2>Even G2</h2></header>
-          <div class="screen-size"><div id="preview" class="glass" tabindex="0" aria-label="Экран очков"></div></div>
+          <header>
+            <h2>Even G2</h2>
+            <button type="button" id="glass-menu" aria-controls="side-menu" aria-expanded="false" hidden>Меню ☰</button>
+          </header>
+          <div class="screen-size">
+            <div id="preview" class="glass" tabindex="0" aria-label="Экран очков"></div>
+            <div id="side-menu" hidden>
+              <button type="button" id="dictate">Голосовой ввод</button>
+            </div>
+          </div>
           <div id="controls" aria-label="Жесты очков">
             <button data-input="previous" aria-label="Вверх">↑</button>
             <button data-input="next" aria-label="Вниз">↓</button>
@@ -135,6 +143,13 @@
         </section>
       </aside>
     </main>
+    <dialog id="exit-dialog" aria-labelledby="exit-title">
+      <form method="dialog">
+        <h2 id="exit-title">Выйти из приложения?</h2>
+        <button value="stay" autofocus>Остаться</button>
+        <button value="exit">Выйти</button>
+      </form>
+    </dialog>
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

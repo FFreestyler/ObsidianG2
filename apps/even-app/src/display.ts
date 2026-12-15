@@ -50,34 +50,74 @@ function renderRows(screen: Screen, input: (event: DisplayInput) => void) {
   return rows;
 }
 
-function sampleWave() {
-  const wave = node('div', 'wave');
-  wave.setAttribute('aria-hidden', 'true');
-  for (const height of [9, 15, 23, 12, 31, 40, 17, 28, 48, 23, 35, 57, 32, 45, 16, 25, 38, 19, 31, 42, 18, 9, 23, 13, 8]) {
-    const bar = node('i', '');
-    bar.style.height = height + '%';
-    bar.style.opacity = String(0.35 + height / 80);
-    wave.append(bar);
-  }
-  return wave;
-}
-
-export function browserDisplay(input: (event: DisplayInput) => void): Display {
+export function browserDisplay(input: (event: DisplayInput) => void, exit: () => void): Display {
   const glass = document.querySelector<HTMLElement>('#preview')!;
+  const dialog = document.querySelector<HTMLDialogElement>('#exit-dialog')!;
   const controls = document.querySelector<HTMLElement>('#controls')!;
   const buttons = controls.querySelectorAll<HTMLButtonElement>('button');
+  const menuButton = document.querySelector<HTMLButtonElement>('#glass-menu')!;
+  const menu = document.getElementById('side-menu')!;
+  const dictate = document.getElementById('dictate')!;
   let touchStart: number | undefined;
   let suppressClickUntil = 0;
   const events = new AbortController();
   const options = { signal: events.signal };
 
+  let tap: ReturnType<typeof setTimeout> | undefined;
+  function toggleMenu(open: boolean) {
+    clearTimeout(tap);
+    menu.hidden = !open;
+    menuButton.setAttribute('aria-expanded', String(open));
+    if (open) dictate.focus({ preventScroll: true });
+  }
+  menuButton.addEventListener('click', () => toggleMenu(menu.hidden), options);
+  dictate.addEventListener('click', () => {
+    toggleMenu(false);
+    input({ type: 'dictate' });
+  }, options);
+  document.addEventListener('click', (event) => {
+    if (menu.hidden || !(event.target instanceof Node) ||
+      menu.contains(event.target) || menuButton.contains(event.target)) return;
+    toggleMenu(false);
+    // Dismissing the overlay must not also mark a task underneath.
+    if (glass.contains(event.target) || controls.contains(event.target)) {
+      event.stopPropagation();
+      event.preventDefault();
+    }
+  }, { ...options, capture: true });
+  menu.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      toggleMenu(false);
+      menuButton.focus();
+    }
+  }, options);
+  dialog.addEventListener('close', () => {
+    if (dialog.returnValue === 'exit') exit();
+    else glass.focus({ preventScroll: true });
+  }, options);
+
+  // Wait for a possible second tap before opening a page or changing a task.
+  function singleTap(event: DisplayInput) {
+    clearTimeout(tap);
+    tap = setTimeout(() => input(event), 300);
+  }
+
   function press(type: DisplayInput['type']) {
+    clearTimeout(tap);
     input({ type });
     glass.focus({ preventScroll: true });
   }
   for (const button of buttons) {
-    button.addEventListener('click', () => press(button.dataset.input as DisplayInput['type']), options);
+    const type = button.dataset.input as DisplayInput['type'];
+    if (type === 'select') {
+      button.addEventListener('click', () => singleTap({ type }), options);
+      button.addEventListener('dblclick', () => press('back'), options);
+    } else button.addEventListener('click', () => press(type), options);
   }
+  glass.addEventListener('dblclick', (event) => {
+    event.preventDefault();
+    press('back');
+  }, options);
   glass.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && event.target instanceof HTMLButtonElement) return;
     const keys: Record<string, DisplayInput['type']> = {
@@ -108,15 +148,17 @@ export function browserDisplay(input: (event: DisplayInput) => void): Display {
 
   return {
     show(screen) {
+      menuButton.hidden = !screen.canDictate;
+      if (!menu.hidden) toggleMenu(false);
       const hasFocus = glass.contains(document.activeElement);
-      const top = header(screen.title, screen.meta ?? '', screen.mode === 'home');
+      if (glass.dataset.mode !== screen.mode) clearTimeout(tap);
+      const top = header(screen.title, screen.meta ?? '');
       const body = node('div', 'glass-body');
       const footer = node('footer', 'glass-footer', screen.hint);
       glass.dataset.mode = screen.mode;
       if (screen.items) {
-        body.append(renderRows(screen, input));
+        body.append(renderRows(screen, singleTap));
       } else {
-        if (screen.mode === 'voice') body.append(sampleWave());
         const text = node('p', 'reading', screen.body);
         body.append(text);
         if (screen.mode === 'reader') {
@@ -124,17 +166,16 @@ export function browserDisplay(input: (event: DisplayInput) => void): Display {
             text.replaceChildren(node('strong', '', screen.lead), screen.body.slice(screen.lead.length).trimStart());
           }
           footer.append(node('span', '', 'Двойное — назад'));
-          body.onclick = () => press('next');
+          body.onclick = () => singleTap({ type: 'next' });
         }
-        if (screen.mode === 'voice') body.onclick = () => press('back');
       }
       glass.replaceChildren(top, body, footer);
       if (hasFocus) glass.focus({ preventScroll: true });
       const position = screen.position;
       for (const button of buttons) {
         const action = button.dataset.input;
-        if (action === 'back') button.disabled = !screen.canBack;
-        if (action === 'select') button.disabled = !screen.items && screen.mode !== 'voice' &&
+        if (action === 'back') button.textContent = screen.mode === 'list' ? 'Выход' : 'Назад';
+        if (action === 'select') button.disabled = !screen.items &&
           !(screen.mode === 'reader' && position && position.index < position.total - 1);
         if (action === 'next' || action === 'previous') {
           const index = position?.index ?? screen.selected ?? 0;
@@ -143,7 +184,11 @@ export function browserDisplay(input: (event: DisplayInput) => void): Display {
         }
       }
     },
-    close() { document.querySelector<HTMLElement>('#phone')?.scrollIntoView({ behavior: 'smooth' }); },
-    dispose() { events.abort(); },
+    close() {
+      if (dialog.open) return;
+      dialog.returnValue = 'stay';
+      dialog.showModal();
+    },
+    dispose() { clearTimeout(tap); events.abort(); },
   };
 }

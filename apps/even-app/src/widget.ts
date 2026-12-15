@@ -1,5 +1,5 @@
 import { header, node } from './display.ts';
-import { counted, noteText, progressLabel, resolvePage, widgetTitle, type Note, type Preferences, type Source } from './model.ts';
+import { counted, noteText, progressLabel, widgetPage, type Note, type Preferences, type Source } from './model.ts';
 import type { PageSummary } from '../../../packages/shared/api.ts';
 import { messageOf } from './navigation.ts';
 
@@ -98,7 +98,7 @@ export function widgetPreview(onFailure: (error: unknown) => void) {
     const { signal } = controller;
 
     async function refresh() {
-      const page = resolvePage(settings.widget, pages, settings);
+      const page = widgetPage(pages, settings);
       if (!page) {
         glass.replaceChildren(node('p', 'widget-message', 'Выберите доступную страницу в настройках Dashboard.'));
         return;
@@ -106,7 +106,7 @@ export function widgetPreview(onFailure: (error: unknown) => void) {
       try {
         const note = await source.page(page.id, signal);
         if (signal.aborted) return;
-        snapshot = { note, title: widgetTitle(settings.widget, page), fetched: new Date() };
+        snapshot = { note, title: page.title, fetched: new Date() };
         redraw();
       } catch (error) {
         if (signal.aborted) return;

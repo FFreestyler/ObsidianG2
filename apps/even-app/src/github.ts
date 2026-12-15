@@ -1,7 +1,7 @@
 import type { PageSummary } from '../../../packages/shared/api.ts';
 import { readMarkdown } from '../../../packages/shared/markdown.ts';
 import { containsGitHubToken, githubTokenKind } from './github-token.ts';
-import { folderOf, type Note, type Source } from './model.ts';
+import { appendMarkdown, folderOf, type EntryKind, type Note, type Source } from './model.ts';
 import { VaultRequestError } from './vault-client.ts';
 
 export interface GitHubSource extends Source {
@@ -182,7 +182,7 @@ export async function connectGitHub(repo: string, branchName: string, token: str
   async function commit(path: string, markdown: string, signal: AbortSignal, sha?: string) {
     const data = await request(fileUrl(path), signal, {
       branch, sha, content: encodeFile(markdown),
-      message: sha ? 'Obsidian G2: update task' : 'Obsidian G2: new note',
+      message: sha ? 'Obsidian G2: update note' : 'Obsidian G2: new note',
     });
     const content = data.content;
     if (!record(content) || content.path !== path || !isSha(content.sha)) throw invalidResponse();
@@ -204,6 +204,28 @@ export async function connectGitHub(repo: string, branchName: string, token: str
     const next = markdown.slice(0, task.markerOffset) + (checked ? 'x' : ' ') + markdown.slice(task.markerOffset + 1);
     const sha = await commit(note.id, next, signal, revision);
     return { ...summary(note.id), revision: sha, ...readMarkdown(next) };
+  }
+
+  // A retry after a lost PUT response succeeds only for the exact document we sent.
+  const attempted = new WeakMap<Note, { text: string; kind: EntryKind; markdown: string }>();
+  async function append(note: Note, text: string, kind: EntryKind, signal: AbortSignal) {
+    if (!text.trim()) throw new VaultRequestError('Введите текст.');
+    const { markdown, revision } = await read(note.id, signal);
+    if (revision !== note.revision) {
+      const previous = attempted.get(note);
+      if (previous?.text === text && previous.kind === kind && previous.markdown === markdown) {
+        return { ...summary(note.id), revision, ...readMarkdown(markdown) };
+      }
+      throw new VaultRequestError('Файл изменился. Скопируйте черновик и откройте страницу заново.', 409);
+    }
+    const next = appendMarkdown(markdown, text, kind);
+    const parsed = readMarkdown(next);
+    if (kind === 'task' && parsed.tasks.length !== note.tasks.length + 1) {
+      throw new VaultRequestError('Не удалось добавить задачу. Проверьте разметку в конце заметки.');
+    }
+    attempted.set(note, { text, kind, markdown: next });
+    const sha = await commit(note.id, next, signal, revision);
+    return { ...summary(note.id), revision: sha, ...parsed };
   }
 
   async function createNote(folder: string, text: string, key: string, signal: AbortSignal) {
@@ -230,10 +252,11 @@ export async function connectGitHub(repo: string, branchName: string, token: str
   const source: GitHubSource = {
     repository, branch, pages, page,
     setWriting(enabled) {
-      if (enabled) Object.assign(source, { setTask, createNote });
+      if (enabled) Object.assign(source, { setTask, createNote, append });
       else {
         delete source.setTask;
         delete source.createNote;
+        delete source.append;
       }
     },
   };

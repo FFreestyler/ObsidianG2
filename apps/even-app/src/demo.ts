@@ -1,22 +1,25 @@
 import type { PageSummary } from '../../../packages/shared/api.ts';
-import { localDate, type Note, type Source } from './model.ts';
+import { readMarkdown } from '../../../packages/shared/markdown.ts';
+import { appendMarkdown, localDate, type Note, type Source } from './model.ts';
 
 // Public examples for the development preview. No access to the Bridge or its credentials.
 export function demoSource(): Source {
   const now = new Date();
   const updatedAt = now.toISOString();
   const pages: PageSummary[] = [];
-  const notes = new Map<string, Note>();
+  const files = new Map<string, string>();
+
+  function read(id: string): Note {
+    const page = pages.find((item) => item.id === id);
+    if (!page) throw new Error('Unknown demo page');
+    return { ...page, ...readMarkdown(files.get(id)!) };
+  }
 
   function add(id: string, folder: string, title: string, text: string, tasks: string[] = [], done = 0) {
     const summary = { id, title, relativePath: `${folder}/${title}.md`, updatedAt };
     pages.push(summary);
-    const items = tasks.map((label, index) => ({ text: label, checked: index >= tasks.length - done }));
-    const rows = items.map((item) => (item.checked ? '[x] ' : '[ ] ') + item.text);
-    notes.set(id, {
-      ...summary, text: [text, rows.join('\n')].filter(Boolean).join('\n\n'),
-      tasks: items, progress: { completed: done, total: items.length },
-    });
+    const rows = tasks.map((label, index) => (index >= tasks.length - done ? '- [x] ' : '- [ ] ') + label);
+    files.set(id, [text, rows.join('\n')].filter(Boolean).join('\n\n'));
   }
 
   add('daily', 'Daily Notes', localDate(now), 'Планы на день', [
@@ -51,10 +54,16 @@ export function demoSource(): Source {
       const order = ['december', 'work', 'goals', 'ideas', 'inbox', 'books', 'daily', 'weekly'];
       return [...pages].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
     },
-    async page(id) {
-      const note = notes.get(id);
-      if (!note) throw new Error('Unknown demo page');
-      return note;
+    async page(id) { return read(id); },
+    async append(note, text, kind) {
+      files.set(note.id, appendMarkdown(files.get(note.id)!, text, kind));
+      return read(note.id);
+    },
+    async setTask(note, index, checked) {
+      const file = files.get(note.id)!;
+      const offset = readMarkdown(file).tasks[index].markerOffset;
+      files.set(note.id, file.slice(0, offset) + (checked ? 'x' : ' ') + file.slice(offset + 1));
+      return read(note.id);
     },
   };
 }

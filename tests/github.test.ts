@@ -78,6 +78,7 @@ test('GitHub indexes regular Markdown, uses the default branch and reads UTF-8 o
   assert.equal(source.repository, 'test/vault');
   assert.equal(source.setTask, undefined);
   assert.equal(source.createNote, undefined);
+  assert.equal(source.append, undefined);
   assert.equal(pages.length, 3);
   assert.deepEqual(folderNames(pages).sort(), ['/', 'one/two', 'Планы']);
   const settings = parsePreferences('', pages, false, true);
@@ -166,6 +167,44 @@ test('GitHub changes exactly one GFM task with the expected SHA, no blind retrie
   await assert.rejects(source.setTask!(after, 0, true, signal), { status: 409 });
   assert.equal(files.get(taskFile), '- [ ] Изменено на телефоне');
   assert.equal(writes.length, 1);
+});
+
+test('quick input appends to the open file with its SHA, preserving BOM and line endings', async (t) => {
+  const { files, writes, options } = fixture(t);
+  const source = await connectGitHub('test/vault', 'plan/day', token, signal);
+  await source.pages(signal);
+  const before = await source.page(taskFile, signal);
+  source.setWriting(true);
+  await assert.rejects(source.append!(before, ' ', 'task', signal));
+  options.lost = true;
+  await assert.rejects(source.append!(before, 'Новая\nзадача', 'task', signal), /не подтвердил/u);
+  options.lost = false;
+  await assert.rejects(source.append!(before, 'Другой текст', 'text', signal), { status: 409 });
+  const result = await source.append!(before, 'Новая\nзадача', 'task', signal);
+  const updated = original + '\r\n- [ ] Новая задача\r\n';
+  assert.equal(files.get(taskFile), updated);
+  assert.equal(result.progress.total, before.progress.total + 1);
+  assert.equal(result.revision, sha(updated));
+  assert.deepEqual(writes, [taskFile]);
+  await source.append!(result, 'Строка 1\nСтрока 2', 'text', signal);
+  assert.equal(files.get(taskFile), updated + '\r\nСтрока 1\r\nСтрока 2\r\n');
+  source.setWriting(false);
+  assert.equal(source.append, undefined);
+});
+
+test('quick input refuses stale pages, concurrent changes and oversized writes', async (t) => {
+  const { files, writes, options } = fixture(t);
+  const source = await connectGitHub('test/vault', 'plan/day', token, signal, true);
+  await source.pages(signal);
+  const note = await source.page('Личная.md', signal);
+  await assert.rejects(source.append!(note, 'x'.repeat(262144), 'text', signal), /256/u);
+  options.conflict = true;
+  await assert.rejects(source.append!(note, 'Текст', 'text', signal), { status: 409 });
+  options.conflict = false;
+  files.set(note.id, 'Изменено вручную');
+  await assert.rejects(source.append!(note, 'Текст', 'text', signal), { status: 409 });
+  assert.equal(files.get(note.id), 'Изменено вручную');
+  assert.deepEqual(writes, []);
 });
 
 test('GitHub creates a new note only in known folders, recovers a lost reply without overwriting', async (t) => {
