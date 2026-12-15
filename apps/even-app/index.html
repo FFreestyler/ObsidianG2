@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#111217">
+    <title>Obsidian G2</title>
+    <link rel="stylesheet" href="./src/style.css">
+    <link rel="stylesheet" href="./src/preview.css">
+  </head>
+  <body>
+    <main>
+      <section id="phone" aria-label="Настройки на телефоне">
+        <header class="brand">
+          <div class="app-icon" aria-hidden="true"><i class="crystal"></i></div>
+          <div><h1>Obsidian G2</h1><p>Ваш персональный Vault</p></div>
+        </header>
+        <section class="connection-section" aria-labelledby="connection-heading">
+          <h2 id="connection-heading">Подключение</h2>
+          <p id="status" role="status">Запуск…</p>
+          <form id="connection" autocomplete="off" hidden>
+            <div class="sources" role="group" aria-label="Источник заметок">
+              <button type="button" id="github" aria-pressed="true">GitHub</button>
+              <button type="button" id="bridge" aria-pressed="false">Vault Bridge</button>
+            </div>
+            <div class="fields" id="github-fields">
+              <label for="repository">Репозиторий</label>
+              <input id="repository" required autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="владелец/репозиторий">
+              <label for="branch">Ветка</label>
+              <input id="branch" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Основная ветка репозитория">
+            </div>
+            <div class="fields" id="bridge-fields" hidden>
+              <label for="endpoint">Адрес Vault Bridge</label>
+              <input id="endpoint" inputmode="url" type="url" disabled required autocapitalize="none" spellcheck="false" placeholder="https://vault.example.com">
+            </div>
+            <label id="token-label" for="token">Токен GitHub</label>
+            <input id="token" type="password" required autocomplete="off" maxlength="256" aria-describedby="permission">
+            <div id="github-hint">
+              <label class="write-option" id="remember-row"><input id="remember" type="checkbox" autocomplete="off"> Входить автоматически</label>
+              <p class="muted" id="remember-info"></p>
+              <button type="button" id="forget-token" hidden>Забыть сохранённый токен</button>
+              <label class="write-option"><input id="writable" type="checkbox"> Разрешить запись в GitHub</label>
+              <p class="muted" id="permission" aria-live="polite"></p>
+            </div>
+            <button type="submit" id="connect" class="primary">Подключить</button>
+            <button type="button" id="demo" hidden>Открыть демо</button>
+          </form>
+          <div id="connected" hidden>
+            <div class="vault-card">
+              <strong><i class="tick" aria-hidden="true"></i><span id="vault-name"></span></strong>
+              <p id="host"></p>
+              <p id="count"></p>
+              <button id="options" aria-label="Управление подключением" aria-expanded="false" aria-controls="actions">•••</button>
+            </div>
+            <div id="actions" hidden>
+              <button id="refresh">Обновить список</button>
+              <button id="shortcuts" aria-expanded="false" aria-controls="quick">Быстрый доступ</button>
+              <button id="session-write" hidden>Разрешить запись на этот сеанс</button>
+              <button id="forget-login" hidden>Отключить автовход</button>
+              <button id="disconnect">Отключить</button>
+            </div>
+          </div>
+        </section>
+
+        <form id="draft" hidden>
+          <label for="draft-text">Новая заметка</label>
+          <p class="muted" id="draft-help">Надиктуй текст через микрофон клавиатуры iPhone или набери его вручную.</p>
+          <textarea id="draft-text" maxlength="16000" rows="5" required aria-describedby="draft-help"></textarea>
+          <p class="muted" id="draft-folder"></p>
+          <p role="status" id="draft-result" data-error="true"></p>
+          <button type="submit" class="primary" id="publish">Сохранить в GitHub</button>
+          <button type="button" id="cancel-draft">Отмена</button>
+        </form>
+
+        <form id="preferences" hidden>
+          <section id="quick" hidden>
+            <h2>Быстрый доступ</h2>
+            <label class="setting">Сегодня <span><select id="today"></select></span></label>
+            <label class="setting">На неделю <span><select id="week"></select></span></label>
+          </section>
+          <section class="folders">
+            <h2>Доступные папки</h2>
+            <p class="muted" id="folder-hint" hidden>Выбери папки для очков и сохрани настройки.</p>
+            <div id="folders"></div>
+          </section>
+          <section>
+            <h2>Dashboard</h2>
+            <label class="setting">Источник виджета <span><select id="widget"></select></span></label>
+            <label class="setting">Обновление
+              <span><select id="interval">
+                <option value="1">1 мин</option>
+                <option value="5">5 мин</option>
+                <option value="15">15 мин</option>
+              </select></span>
+            </label>
+          </section>
+          <section class="voice-settings">
+            <h2>Голосовые заметки</h2>
+            <button type="button" id="new-note" hidden>+ Новая заметка</button>
+            <label class="setting">Язык
+              <span><select id="language">
+                <option value="ru">Русский</option>
+                <option value="en">Английский</option>
+              </select></span>
+            </label>
+            <label class="setting">Папка сохранения <span><select id="destination"></select></span></label>
+          </section>
+          <button type="submit" id="save" class="primary">Сохранить настройки</button>
+          <p id="feedback" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <aside id="previews" hidden aria-label="Предпросмотр на ПК">
+        <section class="preview-panel">
+          <header><h2>Even G2</h2></header>
+          <div class="screen-size"><div id="preview" class="glass" tabindex="0" aria-label="Экран очков"></div></div>
+          <div id="controls" aria-label="Жесты очков">
+            <button data-input="previous" aria-label="Вверх">↑</button>
+            <button data-input="next" aria-label="Вниз">↓</button>
+            <button data-input="select">Нажатие</button>
+            <button data-input="back">Назад</button>
+          </div>
+        </section>
+        <section class="preview-panel">
+          <header>
+            <h2>Dashboard</h2>
+            <div id="sizes" role="group" aria-label="Размер виджета">
+              <button data-size="card" aria-pressed="true">Card</button>
+              <button data-size="expanded" aria-pressed="false">Expanded</button>
+            </div>
+          </header>
+          <div class="screen-size" id="widget-size">
+            <div id="dashboard" class="glass" aria-label="Предпросмотр виджета"></div>
+          </div>
+        </section>
+      </aside>
+    </main>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

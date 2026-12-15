@@ -1,0 +1,110 @@
+/* The browser preview uses the same aspect ratios as the two G2 canvases. */
+body:has(main.browser) { background: #19191b; min-height: 100vh; }
+main.browser { padding: clamp(16px, 4vh, 42px) 0; width: min(100% - 24px, 360px); }
+main.browser #phone { border-radius: 20px; }
+main.previewing { width: min(100% - 32px, 986px); display: grid; grid-template-columns: minmax(312px, 360px) minmax(0, 576px); gap: clamp(20px, 4vw, 50px); align-items: start; }
+#previews { min-width: 0; display: grid; gap: 23px; }
+.preview-panel > header { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin-bottom: 10px; }
+.preview-panel h2 { font-size: 15px; color: #f5f5f6; }
+#controls, #sizes { display: flex; gap: 4px; align-items: center; font-size: 13px; }
+#controls { margin-top: 10px; justify-content: center; gap: 8px; }
+#controls button, #sizes button {
+  background: #23242b; color: #e4e3e9; padding: 6px 12px; border-radius: 8px; min-height: 32px;
+}
+#controls button:hover:enabled, #sizes [aria-pressed=true] { color: #d3baff; background: #3c3250; }
+#controls button:nth-child(-n+2) { font-size: 17px; line-height: 1; }
+.screen-size { container-type: inline-size; width: 100%; }
+.screen-size.compact { width: min(352px, 100%); margin: 0 auto; }
+.glass {
+  --bright: #8be997;
+  --dim: #56a468;
+  --rule: #254a30;
+  background: #060e09;
+  color: var(--bright);
+  border-radius: 9px;
+  padding: 2.45cqw 4.1cqw 2.25cqw;
+  display: flex;
+  flex-direction: column;
+  aspect-ratio: 2;
+  overflow: hidden;
+  font: 400 3.45cqw/1.35 Arial, sans-serif;
+  letter-spacing: -.03em;
+}
+#preview { touch-action: pan-x; user-select: none; }
+.glass-header, .glass-footer { display: flex; align-items: center; flex: none; gap: 1.65cqw; }
+.glass-header { height: 7.3cqw; padding-bottom: 1.4cqw; border-bottom: 1px solid var(--rule); }
+.glass-title, .row-name, .task, .glass-footer > :first-child, .widget-body h3 {
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.glass-title { font-size: 4cqw; font-weight: 600; }
+.glass-meta, .row-meta { margin-left: auto; font-size: 3cqw; white-space: nowrap; }
+[data-mode=home] .glass-meta { font-size: 2.55cqw; }
+[data-mode=home] .glass-meta::before, [data-mode=voice] .glass-title::before { content: '●'; margin-right: .9cqw; }
+.gem {
+  width: 4.6cqw;
+  height: 5.2cqw;
+  display: block;
+  background: currentColor;
+  flex: none;
+  clip-path: polygon(52% 0, 100% 51%, 84% 100%, 16% 100%, 0 31%, 52% 0, 52% 8%, 11% 32%, 53% 54%, 52% 8%, 58% 15%, 59% 55%, 80% 89%, 92% 52%, 54% 10%, 52% 0, 0 31%, 8% 35%, 21% 94%, 76% 94%, 51% 61%, 8% 39%, 0 31%);
+}
+.glass-body { display: flex; flex: 1; flex-direction: column; min-height: 0; justify-content: center; }
+.rows { display: grid; grid-template-rows: repeat(4, 1fr); height: 92%; position: relative; }
+.row { display: flex; border: 1.4px solid transparent; align-items: center; border-radius: .65cqw; padding: 0 3cqw 0 2.1cqw; min-width: 0; }
+.row.selected, .row:focus-within { border-color: var(--bright); }
+.row:hover { background: #102017; }
+.row-open { display: flex; height: 100%; align-items: center; flex: 1; min-width: 0; letter-spacing: inherit; }
+[data-mode=home] .row-open::before { content: ''; width: 1.5cqw; text-align: left; }
+[data-mode=home] .row.selected .row-open::before { content: '›'; }
+.favorite { font-size: 3.35cqw; width: 4.3cqw; text-align: left; height: 100%; }
+.favorite[aria-pressed=false] { font-size: 2.85cqw; }
+.track { width: .43cqw; position: absolute; top: .7cqw; bottom: .7cqw; right: -2cqw; background: var(--rule); border-radius: 3px; }
+.track span { position: absolute; background: var(--bright); width: 100%; border-radius: inherit; }
+.glass-footer { color: var(--dim); justify-content: center; font-size: 2.58cqw; border-top: 1px solid var(--rule); padding-top: 1.25cqw; letter-spacing: -.01em; }
+[data-mode=reader] .glass-footer span, #dashboard .glass-footer > :last-child { margin-left: auto; white-space: nowrap; }
+.glass-footer:empty { display: none; }
+.reading { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 3.22cqw; line-height: 1.5; }
+[data-mode=reader] .reading strong { font-size: 3.65cqw; display: block; margin-bottom: 1.2cqw; }
+[data-mode=reader] .glass-body { padding-top: 1.8cqw; justify-content: start; cursor: pointer; }
+[data-mode=voice] .glass-body { cursor: pointer; }
+[data-mode=voice] .reading { font-size: 3.63cqw; max-width: 75cqw; line-height: 1.34; }
+.wave { display: flex; justify-content: center; align-items: center; height: 18cqw; gap: 1.42cqw; }
+.wave i { width: 1cqw; background: var(--bright); border-radius: 9px; }
+#dashboard .glass-title { font-size: 3.45cqw; font-weight: 400; }
+#dashboard .glass-footer { font-size: 2.55cqw; justify-content: space-between; }
+#dashboard .glass-meta { font-size: 2.8cqw; }
+.widget-body { display: flex; flex: 1; flex-direction: column; min-height: 0; justify-content: center; gap: 1.6cqw; }
+.widget-body h3 { margin: 0; font-size: 6.55cqw; }
+.task-widget { display: grid; grid-template-columns: 33% minmax(0, 1fr); height: 29cqw; }
+.summary { font-size: 2.95cqw; padding-right: 3.8cqw; }
+.secondary, .done { color: var(--dim); }
+.ratio { display: flex; justify-content: space-between; align-items: baseline; }
+.ratio strong { font-size: 8.6cqw; line-height: 1.15; }
+.meter { height: 1.05cqw; border-radius: 5px; background: var(--rule); margin: 1.3cqw 0 2.3cqw; }
+.meter div { height: 100%; border-radius: inherit; background: var(--bright); }
+.summary .secondary { margin-top: .9cqw; }
+.tasks { border-left: 1px solid var(--rule); padding-left: 3cqw; display: grid; align-content: start; gap: 1.2cqw; min-width: 0; font-size: 3.22cqw; }
+.widget-body .secondary { font-size: 2.85cqw; }
+.excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; overflow-wrap: anywhere; }
+.compact #dashboard { aspect-ratio: 352 / 288; padding: 3.6cqw 5.7cqw 3.9cqw; font-size: 5.15cqw; }
+.compact #dashboard .glass-header { height: 10.1cqw; padding-bottom: 2.2cqw; gap: 2.6cqw; }
+.compact #dashboard .glass-meta, .compact #dashboard .glass-footer { font-size: 4.05cqw; }
+.compact #dashboard .glass-title { font-size: 5.3cqw; }
+.compact .gem { width: 5.9cqw; height: 7cqw; }
+.compact #dashboard .glass-footer { border-top: 0; padding-top: 1cqw; }
+.compact .widget-body { justify-content: start; padding-top: 2cqw; gap: 1.7cqw; }
+.compact .task-widget { display: block; height: auto; }
+.compact .summary { font-size: 6.15cqw; padding: 0; }
+.compact .ratio strong { font-size: 10.75cqw; }
+.compact .meter { height: 1.7cqw; margin: 1.1cqw 0 3.7cqw; }
+.compact .tasks { padding: 0; border: 0; font-size: 5.15cqw; gap: 1.2cqw; }
+.compact .widget-body .secondary { font-size: 4.25cqw; }
+.compact .excerpt { line-height: 1.6; }
+.widget-message { margin: auto; font-size: 1em; }
+@media (max-width: 800px) {
+  main.previewing { width: min(100% - 24px, 576px); grid-template-columns: 100%; gap: 24px; }
+  main.previewing #phone { width: min(100%, 400px); justify-self: center; }
+  #previews { order: -1; }
+  #controls { gap: 6px; }
+  #controls button { min-height: 38px; padding: 5px 10px; }
+}

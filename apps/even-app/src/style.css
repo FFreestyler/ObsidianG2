@@ -1,0 +1,122 @@
+:root {
+  color-scheme: dark;
+  font: 14px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  color: #f6f6f8;
+  background: #111217;
+  --muted: #a4a5b2;
+  --line: #32343e;
+  --accent: #b7a0ed;
+  --success: #77dcaa;
+  --panel: #1d1f27;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body, h1, h2, p { margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+button, select { appearance: none; background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled, select:disabled { opacity: .46; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+h1 { font-size: 24px; font-weight: 650; letter-spacing: -.5px; line-height: 1.15; }
+h2 { font-size: 13px; font-weight: 600; color: var(--accent); }
+main { margin: auto; width: min(100%, 418px); }
+#phone {
+  padding: max(18px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  background: #111217;
+  min-width: 0;
+}
+.brand { display: flex; align-items: center; gap: 9px; border-bottom: 1px solid var(--line); padding-bottom: 20px; }
+.brand p, #status, #feedback, .vault-card p { color: var(--muted); font-size: 13px; }
+.app-icon { width: 44px; height: 44px; background: #322449; border-radius: 12px; display: grid; place-items: center; }
+.crystal {
+  display: inline-block;
+  position: relative;
+  width: 22px;
+  height: 25px;
+  clip-path: polygon(65% 0, 96% 43%, 77% 100%, 20% 87%, 0 52%, 17% 23%);
+  background: #9c7ae5;
+}
+.crystal::before, .crystal::after { content: ''; position: absolute; inset: 0; }
+.crystal::before { background: #7251ba; clip-path: polygon(65% 0, 100% 0, 100% 100%, 76% 100%, 46% 55%); }
+.crystal::after { background: #b79afa; clip-path: polygon(65% 0, 46% 55%, 0 52%, 0 0); }
+.connection-section { padding-top: 21px; }
+.connection-section h2 { margin-bottom: 12px; }
+#status:empty, #feedback:empty { display: none; }
+#status { margin: 8px 0 12px; }
+#feedback { margin: .7rem 0 0; text-align: center; }
+[data-error=true] { color: #ffabb7 !important; }
+#connection, .fields { display: grid; gap: 7px; min-width: 0; }
+.sources { display: flex; padding: 3px; border-radius: 11px; background: var(--panel); }
+.sources button { flex: 1; min-height: 36px; border-radius: 8px; color: var(--muted); }
+.sources [aria-pressed=true] { color: #decaff; background: #3c3250; font-weight: 600; }
+.muted { font-size: 13px; line-height: 1.45; color: var(--muted); margin: 3px 0 5px; }
+#vault-name { overflow-wrap: anywhere; min-width: 0; }
+.vault-card .tick { flex: none; }
+#folders { max-height: 245px; overflow-y: auto; }
+.write-option { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+#connection .write-option input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+#draft { padding-top: 18px; }
+#draft label { color: var(--accent); font-weight: 600; }
+#draft textarea { width: 100%; padding: 10px; border: 1px solid var(--line); background: var(--panel); color: inherit; border-radius: 10px; font: inherit; font-size: 16px; resize: vertical; }
+#cancel-draft, #new-note { padding: 10px 0; color: var(--accent); }
+#cancel-draft { width: 100%; }
+#draft-folder { overflow-wrap: anywhere; }
+#connection label { margin-top: 7px; }
+#connection input {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 11px 12px;
+  border-radius: 10px;
+  width: 100%;
+  min-width: 0;
+  font-size: 16px;
+}
+#connection input::placeholder { color: #9294a4; }
+.primary {
+  width: 100%;
+  background: #8062bc;
+  border-radius: 12px;
+  font-weight: 600;
+  min-height: 46px;
+  margin-top: 10px;
+  color: white;
+}
+.primary:hover { background: #9070ca; }
+#demo, #forget-token { color: var(--accent); padding: 10px; }
+#forget-token { padding-left: 0; }
+.vault-card { padding: 13px 12px; border-radius: 12px; background: var(--panel); position: relative; }
+.vault-card strong { display: flex; align-items: center; gap: 9px; margin-bottom: 7px; padding-right: 28px; }
+.tick { width: 15px; height: 15px; color: var(--success); border: 1.5px solid currentColor; border-radius: 50%; display: grid; place-items: center; }
+.tick::before { content: ''; transform: rotate(38deg); width: 3.5px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; margin-top: -2px; }
+#host { overflow-wrap: anywhere; }
+#count { color: var(--success); margin-top: 4px; }
+#options { position: absolute; right: 3px; top: 3px; color: var(--muted); width: 38px; height: 36px; letter-spacing: 2px; }
+#actions { display: grid; padding: 5px 12px; }
+#actions button { padding: 10px 0; text-align: left; color: var(--accent); }
+#actions button + button { border-top: 1px solid var(--line); }
+#preferences section { padding: 20px 0 15px; border-bottom: 1px solid var(--line); }
+#preferences .folders { padding-top: 14px; }
+#preferences h2 { margin-bottom: 6px; }
+#preferences .voice-settings { padding-bottom: 0; border: 0; }
+#folders label, .setting { display: flex; align-items: center; gap: 9px; min-height: 35px; cursor: pointer; }
+#folders label { padding: 0 2px; overflow-wrap: anywhere; }
+#folders input {
+  appearance: none; width: 13px; height: 13px; margin: 0 0 0 auto; border: 1.4px solid var(--muted);
+  border-radius: 3px; display: grid; place-items: center; flex: none; cursor: pointer;
+}
+#folders input:checked { border-color: var(--accent); color: var(--accent); }
+#folders input:checked::after { content: ''; width: 3px; height: 6px; margin-bottom: 2px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(40deg); }
+.folder { position: relative; width: 14px; height: 10px; border: 1.3px solid var(--muted); border-radius: 2px; flex: none; }
+.folder::before { content: ''; position: absolute; left: -1px; top: -3px; width: 6px; height: 2px; border: solid var(--muted); border-width: 1px 1px 0; border-radius: 2px 3px 0 0; background: #111217; }
+.folder::after { content: ''; position: absolute; top: 2px; width: 100%; border-top: 1px solid var(--muted); }
+.setting { justify-content: space-between; }
+.setting span { display: flex; align-items: center; color: var(--accent); max-width: 47%; min-width: 0; }
+.setting span::after { content: '›'; padding-left: 4px; }
+.setting select {
+  color: inherit; font-size: 13px; min-width: 0; max-width: 100%; text-align: right; text-align-last: right;
+  direction: ltr; text-overflow: ellipsis; height: 35px;
+}
+.setting option { color: #eee; background-color: var(--panel); }
+@media (pointer: coarse) {
+  #folders label, .setting, .setting select { min-height: 42px; }
+}
